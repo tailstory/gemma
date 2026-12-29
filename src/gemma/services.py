@@ -89,10 +89,10 @@ class Service:
 
     def listed(self, answer: Any) -> Iterable[Any]:  # noqa: ANN401 - Any JSON
         """Return the rows in a list's answer."""
-        if callable(self.rows):
-            return self.rows(answer)
-        found: Iterable[Any] = answer if self.rows is None else answer[self.rows]
-        return found
+        if self.rows is None or isinstance(self.rows, str):
+            found: Iterable[Any] = answer if self.rows is None else answer[self.rows]
+            return found
+        return self.rows(answer)
 
     def page_after(self, response: niquests.Response) -> str | None:
         """Return the full URL of the page after an answer."""
