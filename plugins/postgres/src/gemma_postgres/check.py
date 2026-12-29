@@ -49,6 +49,12 @@ SECTIONS = {
         FROM pg_stat_user_tables WHERE n_dead_tup > greatest(1000, n_live_tup / 20)
         ORDER BY n_dead_tup DESC LIMIT 20
     """,
+    "Large tables an index alone cannot answer for until they are vacuumed": """
+        SELECT oid::regclass AS table, relpages AS pages, relpages - relallvisible AS unvacuumed
+        FROM pg_class JOIN pg_stat_user_tables ON relid = oid
+        WHERE relpages > 1000 AND relallvisible < relpages / 2
+        ORDER BY relpages - relallvisible DESC LIMIT 20
+    """,
     "Large tables most often read from end to end": """
         SELECT relid::regclass AS table, n_live_tup AS rows, seq_scan AS full_reads, idx_scan AS index_reads
         FROM pg_stat_user_tables WHERE n_live_tup > 10000 AND seq_scan > 0
@@ -99,10 +105,12 @@ SECTIONS = {
     "Transaction age, where writes stop near 2 billion": """
         SELECT datname AS database, age(datfrozenxid) AS age FROM pg_database WHERE datallowconn ORDER BY 2 DESC
     """,
-    "Statements that took the most time": """
+    "Statements that took the most time, copies and upkeep aside": """
         SELECT calls, round(total_exec_time::numeric / 1000, 1) AS seconds,
                round(mean_exec_time::numeric, 1) AS mean_ms, rows, left(query, 200) AS statement
         FROM pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+          AND upper(substring(query FROM '[A-Za-z]+')) NOT IN ('ALTER', 'ANALYZE', 'CLUSTER', 'COPY', 'CREATE', 'DROP',
+                                                               'REFRESH', 'REINDEX', 'VACUUM')
         ORDER BY total_exec_time DESC LIMIT 25
     """,
 }

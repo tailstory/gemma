@@ -95,6 +95,24 @@ def test_the_check_finds_what_is_wrong(gemma: Callable[..., Result]) -> None:
     assert all("pg_stat_statements" in line for line in refused)
 
 
+def test_the_slowest_statements_leave_out_copies_and_upkeep(things: Postgres, gemma: Callable[..., Result]) -> None:
+    with things.upkeep() as connection:
+        try:
+            connection.execute("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+            connection.execute("SELECT pg_stat_statements_reset()")
+        except psycopg.Error as error:
+            pytest.skip(str(error))
+        connection.execute("SELECT count(*) FROM shop.orders")
+        connection.execute("CREATE INDEX by_person ON shop.orders (person)")
+        connection.execute("ANALYZE shop.orders")
+
+    slowest = section(gemma("check", "things").stdout, "Statements that took the most time")
+
+    assert "SELECT count(*) FROM shop.orders" in slowest
+    assert "CREATE INDEX" not in slowest
+    assert "ANALYZE" not in slowest
+
+
 def test_a_vacuum_is_only_a_list_until_it_is_applied(gemma: Callable[..., Result]) -> None:
     vacuumed = "SELECT last_vacuum IS NOT NULL AS done FROM pg_stat_user_tables WHERE relname = 'orders'"
 
