@@ -5,11 +5,11 @@ import time
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import pytest
 
-from gemma import plugins
+from gemma import Plugin, plugins
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -86,9 +86,9 @@ def waits(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[float]:
 
 @pytest.fixture
 def install(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
-    """Make services look installed."""
+    """Make one plugin with these services, and whatever else it is given, look installed."""
 
-    def add(*services: Service) -> None:
-        monkeypatch.setattr(plugins, "services", lambda: {service.name: service for service in services})
+    def add(*services: Service, **rest: Any) -> None:  # noqa: ANN401 - The other fields of a Plugin
+        monkeypatch.setattr(plugins, "installed", lambda: {"test": Plugin(services=services, **rest)})
 
     return add

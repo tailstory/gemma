@@ -24,6 +24,34 @@ things = session("things")
 print(things.get("/orders/7").json())
 ```
 
+## Choose your plugins
+
+Gemma is only the harness, and every plugin is optional. These are in [`plugins/`](plugins), each a package of its own:
+
+| Package | Adds |
+| --- | --- |
+| [`tailstory-gemma-azure`](plugins/azure) | Microsoft Entra sign-in for other plugins, through the Azure CLI |
+| [`tailstory-gemma-postgres`](plugins/postgres) | `gemma postgres`: read-only queries, a health check and a vacuum |
+
+List the ones you want in a project, beside any you write yourself:
+
+```toml
+[project]
+name = "things"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = ["tailstory-gemma", "tailstory-gemma-postgres"]
+
+[project.scripts]
+gemma = "gemma.cli:main"
+
+[tool.uv.sources]
+tailstory-gemma = { git = "https://github.com/tailstory/gemma" }
+tailstory-gemma-postgres = { git = "https://github.com/tailstory/gemma", subdirectory = "plugins/postgres" }
+```
+
+`uv tool install .` in that project then installs the command with those plugins.
+
 ## Write a plugin
 
 A plugin is a Python package with a `Plugin` that lists its services:
@@ -49,19 +77,42 @@ things = "things_plugin:plugin"
 | `ApiKey("API-Key", get_key)` | A secret in a header of its own |
 | `CookieLogin(log_in, expired)` | A login that sets cookies. `log_in` returns them, and `expired` recognizes a signed-out answer. |
 
-`AzureCli(tenant=..., scope=...)` is a ready-made `get_token` for Microsoft Entra. For anything else, write a class with the three methods of `gemma.Auth`.
+For any other sign-in, write a class with the three methods of `gemma.Auth`.
 
 A service can also have `headers` to send every time, and a `next_page` function for an API that does not page with a `Link` header.
+
+### Commands
+
+`Plugin(commands={"order": app})` adds a [Typer](https://typer.tiangolo.com) app as `gemma order`.
+
+### A name of your own
+
+A package that brings Gemma and its plugins together can call the command something else, and give it a service for paths alone, so `things api /orders/7` works:
+
+```python
+from gemma import cli
+
+
+def main() -> None:
+    cli.main("things", default_service="things")
+```
+
+```toml
+[project.scripts]
+things = "things_plugin:main"
+```
 
 ## The log
 
 Every request goes in one SQLite file for 30 days: the URL, both bodies, the status and the time it took. Headers are left out, and so are the credentials Gemma adds to them. The bodies are kept as they are, so treat the file as you would the data in it.
 
+A command with a name of its own has a log of its own.
+
 `gemma log path` prints where it is, and the `GEMMA_LOG` environment variable moves it.
 
 ## Install
 
-Gemma is not on PyPI, where `gemma` is a different project. Install it with its plugins:
+Gemma is not on PyPI, where `gemma` is a different project. Without a project of plugins, install it with `--with`:
 
 ```bash
 uv tool install git+https://github.com/tailstory/gemma --with <plugin>

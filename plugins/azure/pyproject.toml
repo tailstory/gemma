@@ -1,0 +1,27 @@
+[project]
+name = "tailstory-gemma-azure"
+version = "0.1.0"
+description = "Microsoft Entra sign-in for Gemma"
+authors = [
+    { name = "Bradley Reynolds", email = "bradley.reynolds@tailstory.dev" },
+]
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.14"
+dependencies = [
+    "tailstory-gemma",
+]
+
+[project.urls]
+repository = "https://github.com/tailstory/gemma"
+
+[build-system]
+requires = ["flit_core>=4,<5"]
+build-backend = "flit_core.buildapi"
+
+[tool.flit.module]
+name = "gemma_azure"
+
+[tool.uv.sources]
+tailstory-gemma = { workspace = true }

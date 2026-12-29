@@ -68,14 +68,21 @@ class Entry(NamedTuple):
     error: str | None
 
 
+_command = "gemma"
 _lock = Lock()
 _cleaned: set[Path] = set()
 
 
 def path() -> Path:
-    """Return where the file is: ``GEMMA_LOG``, or the user's data folder."""
+    """Return where the file is: ``GEMMA_LOG``, or the data folder of the command that is running."""
     named = os.environ.get(VARIABLE)
-    return Path(named) if named else platformdirs.user_data_path("gemma", appauthor=False) / "log.db"
+    return Path(named) if named else platformdirs.user_data_path(_command, appauthor=False) / "log.db"
+
+
+def keep_for(command: str) -> None:
+    """Keep the log in the data folder of the command of this name."""
+    global _command  # noqa: PLW0603 - A process runs one command
+    _command = command
 
 
 def _open() -> sqlite3.Connection:
