@@ -4,10 +4,12 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
+import typer
 from typer.testing import CliRunner, Result
 
 from gemma import Service, log
-from gemma.cli import app
+from gemma.cli import app, build, main
+from gemma.plugins import PluginError
 from tests.conftest import Answer, Received
 
 if TYPE_CHECKING:
@@ -39,7 +41,7 @@ def test_a_url_finds_its_service(things: Api) -> None:
     assert things.received[0].path == "/v1/a"
 
 
-@pytest.mark.parametrize("arguments", [["https://elsewhere.example/a"], ["others", "/a"], ["things"]])
+@pytest.mark.parametrize("arguments", [["https://elsewhere.example/a"], ["others", "/a"], ["things"], ["/a"]])
 def test_nothing_is_sent_when_no_service_fits(things: Api, arguments: list[str]) -> None:
     result = gemma("api", *arguments)
 
@@ -114,3 +116,42 @@ def test_the_log_prints_what_came_back(things: Api) -> None:
     assert json.loads(shown.stdout) == {"ok": True}
     assert json.loads(shown.stderr) == {"b": "1"}
     assert gemma("log", "show", "9").exit_code == 1
+
+
+def test_a_command_of_another_name(things: Api, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("GEMMA_LOG")
+    monkeypatch.setattr("platformdirs.user_data_path", lambda name, **_: tmp_path / name)
+    monkeypatch.setattr("sys.argv", ["other", "api", "/a"])
+    monkeypatch.setattr(log, "_command", "gemma")
+
+    with pytest.raises(SystemExit) as stopped:
+        main("other", default_service="things")
+
+    assert stopped.value.code == 0
+    assert things.received[0].path == "/v1/a"
+    assert (tmp_path / "other" / "log.db").exists()
+
+
+def test_a_plugin_adds_commands(install: Callable[..., None]) -> None:
+    greetings = typer.Typer()
+
+    @greetings.command()
+    def hello(name: str) -> None:
+        typer.echo(f"Hello, {name}")
+
+    @greetings.command()
+    def goodbye() -> None:
+        pass
+
+    install(commands={"greet": greetings})
+    runner = CliRunner()
+
+    assert runner.invoke(build(), ["greet", "hello", "you"]).stdout == "Hello, you\n"
+    assert runner.invoke(build(), ["log", "path"]).stdout.strip() == str(log.path())
+
+
+def test_a_plugin_cannot_replace_a_command(install: Callable[..., None]) -> None:
+    install(commands={"log": typer.Typer()})
+
+    with pytest.raises(PluginError, match="log"):
+        build()

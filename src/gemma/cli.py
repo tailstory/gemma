@@ -50,9 +50,14 @@ def _typed(value: str) -> Any:  # noqa: ANN401 - Any JSON scalar
     return value
 
 
-def _find(target: str, path: str | None) -> tuple[Service, str]:
-    """Return the service and full URL of ``SERVICE PATH`` or of a URL alone."""
+def _find(target: str, path: str | None, default: str | None) -> tuple[Service, str]:
+    """Return the service and full URL of ``SERVICE PATH``, of a URL, or of a path on the default service."""
     installed = plugins.services()
+    if target.startswith("/") and path is None:
+        if default is None:
+            message = f"Name the service before {target}."
+            raise typer.BadParameter(message)
+        target, path = default, target
     if "://" in target:
         if path is not None:
             message = "Give a service and a path, or a full URL alone."
@@ -99,6 +104,7 @@ def _show(response: niquests.Response, query: Any, *, include: bool) -> None:  #
 
 @app.command()
 def api(  # noqa: PLR0913 - One argument for each option
+    ctx: typer.Context,
     target: Annotated[str, typer.Argument(metavar="SERVICE|URL", help="A service's name, or a full URL on its host")],
     path: Annotated[str | None, typer.Argument(help="The path, when a service is named")] = None,
     *,
@@ -119,7 +125,7 @@ def api(  # noqa: PLR0913 - One argument for each option
     Fields are the query string of a GET, or of a request that has --input, and otherwise the JSON body.
     """
     try:
-        service, url = _find(target, path)
+        service, url = _find(target, path, ctx.obj)
         fields: dict[str, Any] = dict(_split(text, "=") for text in raw_field or [])
         fields |= {name: _typed(value) for name, value in (_split(text, "=") for text in field or [])}
         headers = {name.strip(): value.strip() for name, value in (_split(text, ":") for text in header or [])}
@@ -178,7 +184,7 @@ def run(
 def list_(last: Annotated[int, typer.Option("--last", "-n", min=1, help="How many")] = 20) -> None:
     """Print the newest requests, one on each line."""
     for entry in log.newest(last):
-        outcome = entry.status if entry.error is None else entry.error
+        outcome = entry.error or entry.status or "done"
         typer.echo(
             f"{entry.id}  {entry.sent_at}  {entry.source}  {entry.service}  {entry.method} {entry.url}"
             f"  {outcome}  {entry.milliseconds} ms"
@@ -204,9 +210,31 @@ def path_() -> None:
     typer.echo(log.path())
 
 
-def main() -> None:
-    """Run the command."""
+def build() -> typer.Typer:
+    """Return the command with every installed plugin's own commands on it."""
+    built = typer.Typer(help=app.info.help, no_args_is_help=True, add_completion=False)
+    built.add_typer(app)
+    own = typer.main.get_group(app).commands
+    for name, command in plugins.commands().items():
+        if name in own:
+            message = f"A plugin's command cannot be named {name!r}, which Gemma has."
+            raise plugins.PluginError(message)
+        built.add_typer(command, name=name)
+    return built
+
+
+def main(name: str = "gemma", default_service: str | None = None) -> None:
+    """Run the command.
+
+    A package that installs Gemma under a name of its own calls this with that name, which gives it
+    a log of its own, and with the service that a path alone is for.
+    """
     if isinstance(sys.stdout, io.TextIOWrapper):
         # Windows gives a pipe a code page that cannot hold every character an API answers with.
         sys.stdout.reconfigure(encoding="utf-8")
-    app()
+    log.keep_for(name)
+    try:
+        command = build()
+    except plugins.PluginError as error:
+        sys.exit(str(error))
+    command(prog_name=name, obj=default_service)

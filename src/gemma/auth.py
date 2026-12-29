@@ -1,8 +1,5 @@
 """Ways to sign a request."""
 
-import json
-import shutil
-import subprocess
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
@@ -98,32 +95,3 @@ class CookieLogin:
     def forget(self) -> None:
         """Drop the cookies."""
         self._cookies = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class AzureCli:
-    """A Microsoft Entra token for whoever is signed in to the Azure CLI."""
-
-    tenant: str
-    scope: str
-
-    def __call__(self) -> str:
-        """Return an access token."""
-        executable = shutil.which("az")
-        if executable is None:
-            message = "The Azure CLI (az) is not installed."
-            raise SignInError(message)
-        answer = subprocess.run(  # noqa: S603 - The arguments come from the plugin, and no shell reads them
-            [
-                executable,
-                *("account", "get-access-token", "--output", "json"),
-                *("--tenant", self.tenant, "--scope", self.scope),
-            ],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        if answer.returncode:
-            message = f"{answer.stderr.strip()}\nSign in with: az login --tenant {self.tenant}"
-            raise SignInError(message)
-        return str(json.loads(answer.stdout)["accessToken"])

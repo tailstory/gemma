@@ -17,9 +17,9 @@ not_a_plugin = "text"
 
 @pytest.fixture(autouse=True)
 def _forget() -> Iterator[None]:
-    plugins.services.cache_clear()
+    plugins.installed.cache_clear()
     yield
-    plugins.services.cache_clear()
+    plugins.installed.cache_clear()
 
 
 def installed(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:

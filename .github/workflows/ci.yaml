@@ -26,7 +26,7 @@ jobs:
           enable-cache: true
 
       - name: Sync dependencies
-        run: uv sync --locked --group dev --group tests
+        run: uv sync --locked --all-packages --group dev --group tests
 
       - name: Run prek
         run: uv run prek run --all-files
@@ -38,7 +38,7 @@ jobs:
         run: uv run ruff check --output-format=github .
 
       - name: Run mypy
-        run: uv run mypy --strict src/ tests/
+        run: uv run mypy --strict src/ tests/ plugins/
 
       - name: Run ty
         run: uv run ty check --output-format=github .
@@ -49,6 +49,16 @@ jobs:
       contents: read
       code-quality: write
       pull-requests: read
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: gemma
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      GEMMA_TEST_POSTGRES: 127.0.0.1:5432
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
@@ -62,7 +72,7 @@ jobs:
           enable-cache: true
 
       - name: Sync dependencies
-        run: uv sync --locked --group tests
+        run: uv sync --locked --all-packages --group tests
 
       - name: Run tests
         run: uv run -m coverage run -m pytest -v
