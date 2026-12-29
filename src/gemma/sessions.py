@@ -1,5 +1,6 @@
 """Signed-in ``niquests`` sessions."""
 
+import json
 import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -11,6 +12,8 @@ from gemma import log, plugins, services
 from gemma.auth import SignInError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from gemma.services import Service
 
 TIMEOUT = 60
@@ -37,6 +40,11 @@ def _text(body: object) -> str | None:
         return body.decode()
     except UnicodeDecodeError:
         return None
+
+
+def as_query(values: dict[str, Any]) -> dict[str, str | list[str] | None]:
+    """Return values as a query string spells them: text as it is, anything else as JSON."""
+    return {name: value if isinstance(value, str) else json.dumps(value) for name, value in values.items()}
 
 
 def _wait(response: niquests.Response, attempt: int) -> float:
@@ -129,18 +137,35 @@ def _raise(response: niquests.PreparedRequest | niquests.Response, /, **_: objec
         raise niquests.HTTPError(message, response=response)
 
 
-def connect(service: Service) -> niquests.Session:
-    """Return a session that signs in to a service."""
-    connected = niquests.Session(base_url=service.base_url, timeout=TIMEOUT)
-    for name, value in service.headers.items():
-        connected.headers[name] = value
-    for prefix, adapter in list(connected.adapters.items()):
-        connected.mount(prefix, Wire(service, adapter))
-    return connected
+class Session(niquests.Session):
+    """A session that signs in to one service."""
+
+    def __init__(self, service: Service) -> None:
+        super().__init__(base_url=service.base_url, timeout=TIMEOUT)
+        self.service = service
+        for name, value in service.headers.items():
+            self.headers[name] = value
+        for prefix, adapter in list(self.adapters.items()):
+            self.mount(prefix, Wire(service, adapter))
+
+    def pages(self, first: niquests.Response, headers: dict[str, str] | None = None) -> Iterator[niquests.Response]:
+        """Yield an answer and every page after it, each asked for when it is needed."""
+        response = first
+        yield response
+        while response.ok and (following := self.service.page_after(response)):
+            response = self.get(following, headers=headers)
+            yield response
+
+    def items(self, path: str, **query: object) -> Iterator[Any]:
+        """Yield every row of a list, page by page: ``things.items("/orders", status="open")``."""
+        key = self.service.rows
+        for response in self.pages(self.get(path, params=as_query(query))):
+            answer = response.json()
+            yield from answer if key is None else answer[key]
 
 
-def session(name: str) -> niquests.Session:
+def session(name: str) -> Session:
     """Return a signed-in session for a script, by the service's name. A failed request raises."""
-    connected = connect(services.by_name(plugins.services(), name))
+    connected = Session(services.by_name(plugins.services(), name))
     connected.hooks["response"].append(_raise)
     return connected

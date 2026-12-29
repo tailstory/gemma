@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -30,11 +30,37 @@ def linked_page(response: niquests.Response) -> str | None:
     return url
 
 
+def by_offset(
+    rows: str = "items", total: str = "total", offset: str = "offset"
+) -> Callable[[niquests.Response], str | None]:
+    """Page through answers that hold their rows, how many there are in all, and how many came before.
+
+    The arguments are the names of those three. The offset's is the query parameter's too.
+    """
+
+    def next_page(response: niquests.Response) -> str | None:
+        try:
+            page = response.json()
+        except ValueError:
+            return None
+        if not isinstance(page, dict) or not {rows, total, offset} <= page.keys():
+            return None
+        following = page[offset] + len(page[rows])
+        if not page[rows] or following >= page[total]:
+            return None
+        address = urlsplit(str(response.url))
+        query = [(name, value) for name, value in parse_qsl(address.query, keep_blank_values=True) if name != offset]
+        return address._replace(query=urlencode([*query, (offset, following)])).geturl()
+
+    return next_page
+
+
 @dataclass(frozen=True, slots=True)
 class Service:
     """One API: where it is and how to sign in to it.
 
     ``next_page`` returns the URL of the page after an answer, or nothing after the last one.
+    ``rows`` is the key of a list's rows, for an API that does not answer with the bare list.
     """
 
     name: str
@@ -42,6 +68,7 @@ class Service:
     auth: Auth | None = None
     headers: Mapping[str, str] = field(default_factory=dict)
     next_page: Callable[[niquests.Response], str | None] = linked_page
+    rows: str | None = None
 
     def url(self, path: str) -> str:
         """Return the full URL of a path, or of a URL on this service's own host."""

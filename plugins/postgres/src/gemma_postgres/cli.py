@@ -1,6 +1,5 @@
 """``gemma postgres``."""
 
-import sys
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
@@ -8,7 +7,7 @@ from typing import TYPE_CHECKING, Annotated
 import psycopg
 import typer
 
-from gemma import SignInError, plugins
+from gemma import SignInError, plugins, report, stop
 from gemma_postgres import check as health
 from gemma_postgres import vacuum as upkeep
 from gemma_postgres.database import Postgres
@@ -29,12 +28,10 @@ def _database(name: str) -> Generator[Postgres]:
     try:
         databases = plugins.load(GROUP, Postgres)
         if name not in databases:
-            sys.stderr.write(f"There is no database named {name!r}. Installed: {', '.join(databases) or 'none'}.\n")
-            raise typer.Exit(1)
+            stop(f"There is no database named {name!r}. Installed: {', '.join(databases) or 'none'}.")
         yield databases[name]
     except (plugins.PluginError, SignInError, upkeep.VacuumError, psycopg.Error) as error:
-        sys.stderr.write(f"{error}\n")
-        raise typer.Exit(1) from error
+        stop(error)
 
 
 @app.command()
@@ -67,7 +64,4 @@ def vacuum(
 ) -> None:
     """Vacuum and analyze every table, for after a restore or a large import."""
     with _database(name) as database:
-        for line in upkeep.vacuum(database, apply=apply):
-            typer.echo(line)
-        if not apply:
-            typer.echo("Nothing was changed. Pass --apply to vacuum them.", err=True)
+        report(upkeep.vacuum(database, apply=apply), apply=apply)
