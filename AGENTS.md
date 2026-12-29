@@ -1,0 +1,23 @@
+# Gemma
+
+Rules for every Tailstory repository are at [docs.tailstory.dev/conventions](https://docs.tailstory.dev/conventions/). Usage is in [README.md](README.md).
+
+## Checks
+
+```bash
+uv sync --locked --group dev --group tests
+uv run nox -s lints
+uv run nox -s tests
+```
+
+## Rules
+
+- **Gemma names no API.** An address, a tenant or the shape of one API's answers belongs in that API's plugin.
+- **This repository is public.** It names no private plugin, company system or customer.
+- **A credential goes only to its own service's host.** `Wire` checks every request and every redirect before signing it.
+- **Every request goes through `Wire`**, which is why the command, scripts and plugins all sign, repeat and log the same way.
+- **The log holds no headers.** A log that cannot be written is a warning, because the request was already sent.
+- **Only a request that is safe to repeat is sent again.** A POST or PATCH is repeated only after a 429 or an expired sign-in.
+- **`gemma api` keeps `gh api`'s options and meanings.**
+- **Answers go to stdout and everything else to stderr.**
+- **Tests use the stand-in API in `tests/conftest.py`**, never the network or the Azure CLI.

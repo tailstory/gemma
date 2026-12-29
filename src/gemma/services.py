@@ -1,0 +1,86 @@
+"""APIs, and finding the one a request is for."""
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+from urllib.parse import urljoin, urlsplit
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+    import niquests
+
+    from gemma.auth import Auth
+
+PORTS = {"http": 80, "https": 443}
+
+
+class UnknownServiceError(LookupError):
+    """No installed service fits."""
+
+
+def origin(url: str) -> tuple[str, str | None, int | None]:
+    """Return a URL's scheme, host and port."""
+    parts = urlsplit(url)
+    return parts.scheme, parts.hostname, parts.port or PORTS.get(parts.scheme)
+
+
+def linked_page(response: niquests.Response) -> str | None:
+    """Return the ``next`` URL of a ``Link`` header."""
+    url: str | None = response.links.get("next", {}).get("url")
+    return url
+
+
+@dataclass(frozen=True, slots=True)
+class Service:
+    """One API: where it is and how to sign in to it.
+
+    ``next_page`` returns the URL of the page after an answer, or nothing after the last one.
+    """
+
+    name: str
+    base_url: str
+    auth: Auth | None = None
+    headers: Mapping[str, str] = field(default_factory=dict)
+    next_page: Callable[[niquests.Response], str | None] = linked_page
+
+    def url(self, path: str) -> str:
+        """Return the full URL of a path, or of a URL on this service's own host."""
+        if "://" not in path:
+            return f"{self.base_url.rstrip('/')}/{path.lstrip('/')}"
+        if not self.serves(path):
+            message = f"{path} is not on {self.name}'s host."
+            raise UnknownServiceError(message)
+        return path
+
+    def serves(self, url: str) -> bool:
+        """Whether a URL is on this service's host."""
+        return origin(url) == origin(self.base_url)
+
+    def page_after(self, response: niquests.Response) -> str | None:
+        """Return the full URL of the page after an answer."""
+        following = self.next_page(response)
+        return None if following is None else urljoin(str(response.url), following)
+
+
+def by_name(services: Mapping[str, Service], name: str) -> Service:
+    """Return the service with this name."""
+    if name not in services:
+        message = f"There is no service named {name!r}. {_installed(services)}"
+        raise UnknownServiceError(message)
+    return services[name]
+
+
+def by_url(services: Mapping[str, Service], url: str) -> Service:
+    """Return the service on this URL's host."""
+    found = [service for service in services.values() if service.serves(url)]
+    if not found:
+        message = f"No service is on the host of {url}. {_installed(services)}"
+        raise UnknownServiceError(message)
+    if len(found) > 1:
+        message = f"Name the service: {', '.join(service.name for service in found)} are all on that host."
+        raise UnknownServiceError(message)
+    return found[0]
+
+
+def _installed(services: Mapping[str, Service]) -> str:
+    return f"Installed: {', '.join(sorted(services))}." if services else "No plugin that adds one is installed."
