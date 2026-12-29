@@ -1,11 +1,11 @@
 """APIs, and finding the one a request is for."""
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
 
     import niquests
 
@@ -60,7 +60,9 @@ class Service:
     """One API: where it is and how to sign in to it.
 
     ``next_page`` returns the URL of the page after an answer, or nothing after the last one.
-    ``rows`` is the key of a list's rows, for an API that does not answer with the bare list.
+    ``rows`` is the key of a list's rows, or a function that takes them out of an answer, for an API
+    that does not answer with the bare list. ``read_only`` refuses whatever is not a GET or a HEAD.
+    ``verify`` is for a server on a private network whose certificate cannot be checked.
     """
 
     name: str
@@ -68,7 +70,9 @@ class Service:
     auth: Auth | None = None
     headers: Mapping[str, str] = field(default_factory=dict)
     next_page: Callable[[niquests.Response], str | None] = linked_page
-    rows: str | None = None
+    rows: str | Callable[[Any], Iterable[Any]] | None = None
+    read_only: bool = False
+    verify: bool = True
 
     def url(self, path: str) -> str:
         """Return the full URL of a path, or of a URL on this service's own host."""
@@ -82,6 +86,13 @@ class Service:
     def serves(self, url: str) -> bool:
         """Whether a URL is on this service's host."""
         return origin(url) == origin(self.base_url)
+
+    def listed(self, answer: Any) -> Iterable[Any]:  # noqa: ANN401 - Any JSON
+        """Return the rows in a list's answer."""
+        if self.rows is None or isinstance(self.rows, str):
+            found: Iterable[Any] = answer if self.rows is None else answer[self.rows]
+            return found
+        return self.rows(answer)
 
     def page_after(self, response: niquests.Response) -> str | None:
         """Return the full URL of the page after an answer."""

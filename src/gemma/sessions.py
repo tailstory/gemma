@@ -24,11 +24,16 @@ LONGEST_WAIT = 60.0
 BAD_REQUEST = 400
 TOO_MANY_REQUESTS = 429
 SERVER_ERROR = 500
+READS = frozenset({"GET", "HEAD"})
 SAFE_TO_REPEAT = frozenset({"DELETE", "GET", "HEAD", "OPTIONS", "PUT"})
 
 
 class OtherHostError(niquests.RequestException):
     """A request, or a redirect, was for a host that is not the service's."""
+
+
+class ReadOnlyError(niquests.RequestException):
+    """A request would have changed something on a service that is only read."""
 
 
 def _text(body: object) -> str | None:
@@ -70,6 +75,9 @@ class Wire(BaseAdapter):
         if not self.service.serves(str(request.url)):
             message = f"{request.url} is not on {self.service.name}'s host, so it was not sent."
             raise OtherHostError(message, request=request)
+        if self.service.read_only and request.method not in READS:
+            message = f"{self.service.name} is only read, so {request.method} {request.url} was not sent."
+            raise ReadOnlyError(message, request=request)
         auth = self.service.auth
         repeatable = request.body is None or isinstance(request.body, str | bytes)
         renewed = False
@@ -147,6 +155,7 @@ class Session(niquests.Session):
     def __init__(self, service: Service) -> None:
         super().__init__(base_url=service.base_url, timeout=TIMEOUT)
         self.service = service
+        self.verify = service.verify
         for name, value in service.headers.items():
             self.headers[name] = value
         for prefix, adapter in list(self.adapters.items()):
@@ -162,10 +171,8 @@ class Session(niquests.Session):
 
     def items(self, path: str, **query: object) -> Iterator[Any]:
         """Yield every row of a list, page by page: ``things.items("/orders", status="open")``."""
-        key = self.service.rows
         for response in self.pages(self.get(path, params=as_query(query))):
-            answer = response.json()
-            yield from answer if key is None else answer[key]
+            yield from self.service.listed(response.json())
 
 
 def session(name: str) -> Session:

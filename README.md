@@ -87,17 +87,18 @@ plugin = Plugin(services=[things])
 things = "things_plugin:plugin"
 ```
 
-`get_key` is any function that returns the secret. It is called on the first request, and again when the service answers 401.
+`get_key` is any function that returns the secret. It is called on the first request, and again when the service answers 401. `from_environment("THINGS_KEY")` returns one that is in an environment variable, or says to set it.
 
 | Sign-in | For |
 | --- | --- |
 | `Bearer(get_token)` | A token in `Authorization` |
 | `ApiKey("API-Key", get_key)` | A secret in a header of its own |
+| `Basic(get_login)` | A name and a password. `get_login` returns the two. |
 | `CookieLogin(log_in, expired)` | A login that sets cookies. `log_in` returns them, and `expired` recognizes a signed-out answer. |
 
 For any other sign-in, write a class with the three methods of `gemma.Auth`.
 
-A service can also have `headers` to send every time. For an API that does not page with a `Link` header, `next_page` is a function that returns the next page's URL, and `by_offset()` makes one for answers such as `{"items": [...], "total": 90, "offset": 0}`. When a list's rows are under a key, `rows` names it.
+A service can also have `headers` to send every time. For an API that does not page with a `Link` header, `next_page` is a function that returns the next page's URL, and `by_offset()` makes one for answers such as `{"items": [...], "total": 90, "offset": 0}`. When a list's rows are under a key, `rows` names it, or is a function that takes them out of an answer. `read_only=True` refuses anything that is not a GET or a HEAD.
 
 ### Commands
 
