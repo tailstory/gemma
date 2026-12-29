@@ -152,7 +152,9 @@ class Session(niquests.Session):
     """A session that signs in to one service."""
 
     def __init__(self, service: Service) -> None:
-        super().__init__(base_url=service.base_url, timeout=TIMEOUT)
+        super().__init__(
+            base_url=service.base_url, timeout=TIMEOUT, disable_http2=service.http1, disable_http3=service.http1
+        )
         self.service = service
         self.verify = service.verify
         for name, value in service.headers.items():

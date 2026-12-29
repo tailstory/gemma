@@ -85,7 +85,8 @@ class Service:
     ``next_page`` returns the URL of the page after an answer, or nothing after the last one.
     ``rows`` is the key of a list's rows, or a function that takes them out of an answer, for an API
     that does not answer with the bare list. ``read_only`` refuses whatever is not a GET or a HEAD.
-    ``verify`` is for a server on a private network whose certificate cannot be checked.
+    ``verify`` is for a server on a private network whose certificate cannot be checked. ``http1`` is
+    for one that turns newer versions of HTTP away.
     """
 
     name: str
@@ -96,6 +97,7 @@ class Service:
     rows: str | Callable[[Any], Iterable[Any]] | None = None
     read_only: bool = False
     verify: bool = True
+    http1: bool = False
 
     def url(self, path: str) -> str:
         """Return the full URL of a path, or of a URL on this service's own host."""

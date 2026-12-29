@@ -112,7 +112,7 @@ things = "things_plugin:plugin"
 
 For any other sign-in, write a class with the three methods of `gemma.Auth`.
 
-A service can also have `headers` to send every time. For an API that does not page with a `Link` header, `next_page` is a function that returns the next page's URL, and `by_offset()` makes one for answers such as `{"items": [...], "total": 90, "offset": 0}`. `by_page()` makes one for answers that number their pages, such as `{"page": 1, "pages": 9}`. When a list's rows are under a key, `rows` names it, or is a function that takes them out of an answer. `read_only=True` refuses anything that is not a GET or a HEAD.
+A service can also have `headers` to send every time. For an API that does not page with a `Link` header, `next_page` is a function that returns the next page's URL, and `by_offset()` makes one for answers such as `{"items": [...], "total": 90, "offset": 0}`. `by_page()` makes one for answers that number their pages, such as `{"page": 1, "pages": 9}`. When a list's rows are under a key, `rows` names it, or is a function that takes them out of an answer. `read_only=True` refuses anything that is not a GET or a HEAD. `http1=True` is for a server that turns HTTP/2 away.
 
 ### Commands
 
