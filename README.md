@@ -46,9 +46,11 @@ dependencies = ["tailstory-gemma", "tailstory-gemma-postgres"]
 gemma = "gemma.cli:main"
 
 [tool.uv.sources]
-tailstory-gemma = { git = "https://github.com/tailstory/gemma" }
-tailstory-gemma-postgres = { git = "https://github.com/tailstory/gemma", subdirectory = "plugins/postgres" }
+tailstory-gemma = { url = "https://github.com/tailstory/gemma/archive/COMMIT.zip" }
+tailstory-gemma-postgres = { url = "https://github.com/tailstory/gemma/archive/COMMIT.zip", subdirectory = "plugins/postgres" }
 ```
+
+`COMMIT` is the full id of the commit to use, the same on every line. The links are to zip files because this repository uses SHA-256 commit ids, which uv cannot read through `git`.
 
 `uv tool install .` in that project then installs the command with those plugins.
 
@@ -115,7 +117,7 @@ A command with a name of its own has a log of its own.
 Gemma is not on PyPI, where `gemma` is a different project. Without a project of plugins, install it with `--with`:
 
 ```bash
-uv tool install git+https://github.com/tailstory/gemma --with <plugin>
+uv tool install https://github.com/tailstory/gemma/archive/COMMIT.zip --with <plugin>
 ```
 
 ## License
