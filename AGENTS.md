@@ -24,6 +24,7 @@ docker run --rm --detach --publish 5432:5432 --env POSTGRES_PASSWORD=gemma postg
 - **A credential goes only to its own service's host.** `Wire` checks every request and every redirect before signing it.
 - **The Postgres plugin only reads.** `Postgres.reading` cannot write, and a statement goes through `Postgres.query`. The one exception is `Postgres.upkeep`, for work that changes no record, such as a vacuum.
 - **Every request goes through `Wire`**, which is why the command, scripts and plugins all sign, repeat and log the same way.
+- **A command is logged with what it prints.** `runs.recorded` keeps it from `sys.stdout` and `sys.stderr`, so a command prints as usual. `api` and `log` are left out: a request is logged by itself, and its `--header` can hold a secret.
 - **The log holds no headers.** A log that cannot be written is a warning, because the request was already sent.
 - **Only a request that is safe to repeat is sent again.** A POST or PATCH is repeated only after a 429 or an expired sign-in.
 - **`gemma api` keeps `gh api`'s options and meanings.**

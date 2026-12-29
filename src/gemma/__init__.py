@@ -1,8 +1,9 @@
 """Signed-in requests to any API a plugin describes."""
 
 from gemma.auth import ApiKey, Auth, Bearer, CookieLogin, SignInError
+from gemma.output import report, stop
 from gemma.plugins import Plugin
-from gemma.services import Service
+from gemma.services import Service, by_offset
 from gemma.sessions import session
 
 __all__ = [
@@ -13,5 +14,8 @@ __all__ = [
     "Plugin",
     "Service",
     "SignInError",
+    "by_offset",
+    "report",
     "session",
+    "stop",
 ]

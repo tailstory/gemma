@@ -4,30 +4,31 @@ import contextlib
 import io
 import json
 import runpy
+import shlex
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, NoReturn
+from typing import TYPE_CHECKING, Annotated, Any
 
 import jq  # ty: ignore[import-not-found] - An extension module with no types
 import niquests
 import typer
 
-from gemma import log, plugins, services, sessions
+from gemma import log, plugins, runs, services, sessions
 from gemma.auth import SignInError
+from gemma.output import stop
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     from gemma.services import Service
 
 app = typer.Typer(help="API helper CLI", no_args_is_help=True, add_completion=False)
-log_app = typer.Typer(help="Read the request log", no_args_is_help=True)
+log_app = typer.Typer(help="Read what was sent and printed", no_args_is_help=True)
 app.add_typer(log_app, name="log")
 
+UNRECORDED = frozenset({"api", "log"})
+"""Commands not logged as runs: a request is logged by itself, and its --header can hold a secret."""
 
-def _stop(reason: object) -> NoReturn:
-    typer.echo(str(reason), err=True)
-    raise typer.Exit(1)
+
+Last = Annotated[int, typer.Option("--last", "-n", min=1, help="How many")]
 
 
 def _split(text: str, separator: str) -> tuple[str, str]:
@@ -68,17 +69,6 @@ def _find(target: str, path: str | None, default: str | None) -> tuple[Service, 
         message = f"Give a path on {service.name}, such as /."
         raise typer.BadParameter(message)
     return service, service.url(path)
-
-
-def _pages(
-    service: Service, first: niquests.Response, connected: niquests.Session, headers: dict[str, str]
-) -> Iterator[niquests.Response]:
-    """Yield an answer and every page after it."""
-    response = first
-    yield response
-    while response.ok and (following := service.page_after(response)):
-        response = connected.get(following, headers=headers)
-        yield response
 
 
 def _show(response: niquests.Response, query: Any, *, include: bool) -> None:  # noqa: ANN401 - jq ships no types
@@ -136,22 +126,21 @@ def api(  # noqa: PLR0913 - One argument for each option
                 headers["Content-Type"] = "application/json"
         verb = (method or ("POST" if fields or content is not None else "GET")).upper()
         if paginate and verb != "GET":
-            _stop("--paginate is for a GET.")
+            stop("--paginate is for a GET.")
         in_url = verb == "GET" or content is not None
         program = None if query is None else jq.compile(query)
         failed = False
-        with sessions.connect(service) as connected:
+        connected = sessions.Session(service)
+        with connected:
             first = connected.request(
                 verb,
                 url,
-                params={name: value if isinstance(value, str) else json.dumps(value) for name, value in fields.items()}
-                if in_url
-                else None,
+                params=sessions.as_query(fields) if in_url else None,
                 json=fields if fields and not in_url else None,
                 data=content,
                 headers=headers,
             )
-            for response in _pages(service, first, connected, headers) if paginate else [first]:
+            for response in connected.pages(first, headers) if paginate else [first]:
                 _show(response, program, include=include)
                 failed = not response.ok
                 if failed:
@@ -164,7 +153,7 @@ def api(  # noqa: PLR0913 - One argument for each option
         OSError,
         ValueError,
     ) as error:
-        _stop(error)
+        stop(error)
     if failed:
         raise typer.Exit(1)
 
@@ -180,10 +169,46 @@ def run(
     runpy.run_path(str(script), run_name="__main__")
 
 
+@app.command(name="services")
+def services_() -> None:
+    """Print each service a plugin adds, and where it is."""
+    try:
+        for name, service in sorted(plugins.services().items()):
+            typer.echo(f"{name}  {service.base_url}")
+    except plugins.PluginError as error:
+        stop(error)
+
+
+@log_app.command(name="runs")
+def runs_(last: Last = 20) -> None:
+    """Print the newest commands and scripts, one on each line."""
+    for run in log.runs(last):
+        outcome = "did not finish" if run.exit_code is None else f"exit {run.exit_code}  {run.milliseconds} ms"
+        typer.echo(f"{run.id}  {run.started_at}  {run.command}  {outcome}")
+
+
+@log_app.command()
+def printed(number: Annotated[int | None, typer.Argument(help="A number from `log runs`")] = None) -> None:
+    """Print again what a command or script printed, or what the newest one did."""
+    if number is None:
+        newest = log.runs(1)
+        if not newest:
+            stop("Nothing has run.")
+        number = newest[0].id
+    lines = log.printed(number)
+    if lines is None:
+        stop(f"There is no run {number}.")
+    for line in lines:
+        typer.echo(line.text, err=line.stream == "stderr")
+
+
 @log_app.command(name="list")
-def list_(last: Annotated[int, typer.Option("--last", "-n", min=1, help="How many")] = 20) -> None:
+def list_(
+    last: Last = 20,
+    run: Annotated[int | None, typer.Option(help="Only what this run sent, by its number in `log runs`")] = None,
+) -> None:
     """Print the newest requests, one on each line."""
-    for entry in log.newest(last):
+    for entry in log.newest(last, run=run):
         outcome = entry.error or entry.status or "done"
         typer.echo(
             f"{entry.id}  {entry.sent_at}  {entry.source}  {entry.service}  {entry.method} {entry.url}"
@@ -192,11 +217,11 @@ def list_(last: Annotated[int, typer.Option("--last", "-n", min=1, help="How man
 
 
 @log_app.command()
-def show(number: Annotated[int, typer.Argument(help="A number from `gemma log list`")]) -> None:
+def show(number: Annotated[int, typer.Argument(help="A number from `log list`")]) -> None:
     """Print what a request sent to stderr and what came back to stdout."""
     found = log.bodies(number)
     if found is None:
-        _stop(f"There is no request {number}.")
+        stop(f"There is no request {number}.")
     sent, received = found
     if sent is not None:
         typer.echo(sent, err=True)
@@ -237,4 +262,10 @@ def main(name: str = "gemma", default_service: str | None = None) -> None:
         command = build()
     except plugins.PluginError as error:
         sys.exit(str(error))
-    command(prog_name=name, obj=default_service)
+    first = sys.argv[1] if len(sys.argv) > 1 else "--help"
+    unrecorded = first in UNRECORDED or first.startswith("-")
+    with contextlib.nullcontext() if unrecorded else runs.recorded(shlex.join(sys.argv[1:])):
+        try:
+            command(prog_name=name, obj=default_service)
+        except SignInError as error:
+            sys.exit(str(error))

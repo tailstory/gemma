@@ -13,6 +13,10 @@ gemma run script.py --its-own --options              # a script, with every plug
 
 gemma log list                                       # what was sent
 gemma log show 12                                    # and what came back
+gemma log runs                                       # what was run
+gemma log printed                                    # and what the newest one printed
+
+gemma services                                       # what the installed plugins can reach
 ```
 
 `gemma api` takes the options of `gh api`. In a script, a request that fails raises, with the answer in the message:
@@ -22,6 +26,9 @@ from gemma import session
 
 things = session("things")
 print(things.get("/orders/7").json())
+
+for order in things.items("/orders", status="open"):  # every page of a list
+    print(order["id"])
 ```
 
 ## Choose your plugins
@@ -81,11 +88,29 @@ things = "things_plugin:plugin"
 
 For any other sign-in, write a class with the three methods of `gemma.Auth`.
 
-A service can also have `headers` to send every time, and a `next_page` function for an API that does not page with a `Link` header.
+A service can also have `headers` to send every time. For an API that does not page with a `Link` header, `next_page` is a function that returns the next page's URL, and `by_offset()` makes one for answers such as `{"items": [...], "total": 90, "offset": 0}`. When a list's rows are under a key, `rows` names it.
 
 ### Commands
 
-`Plugin(commands={"order": app})` adds a [Typer](https://typer.tiangolo.com) app as `gemma order`.
+`Plugin(commands={"order": app})` adds a [Typer](https://typer.tiangolo.com) app as `gemma order`. What it prints is in the log.
+
+`stop(reason)` ends a command that cannot go on. `report(lines, apply=apply)` is for one that changes something only when it is given `--apply`: it prints each line, says when nothing was changed, and turns an error into a message. A sign-in that fails is a message in any command.
+
+```python
+from gemma import report, session
+
+
+def cancel(number: int, *, apply: bool) -> Iterator[str]:
+    order = session("things").get(f"/orders/{number}").json()
+    yield f"Cancel {number} for {order['customer']}"
+    if apply:
+        session("things").delete(f"/orders/{number}")
+
+
+@app.command(name="cancel")
+def cancel_(number: int, *, apply: Annotated[bool, typer.Option("--apply")] = False) -> None:
+    report(cancel(number, apply=apply), apply=apply)
+```
 
 ### A name of your own
 
@@ -106,7 +131,11 @@ things = "things_plugin:main"
 
 ## The log
 
-Every request goes in one SQLite file for 30 days: the URL, both bodies, the status and the time it took. Headers are left out, and so are the credentials Gemma adds to them. The bodies are kept as they are, so treat the file as you would the data in it.
+Every request goes in one SQLite file for 30 days: the URL, both bodies, the status and the time it took. Headers are left out, and so are the credentials Gemma adds to them.
+
+Every script and plugin command is there too: its arguments, what it printed and how it ended.
+
+The bodies and the output are kept as they are, so treat the file as you would the data in it.
 
 A command with a name of its own has a log of its own.
 
