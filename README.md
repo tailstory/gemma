@@ -94,7 +94,7 @@ A service can also have `headers` to send every time. For an API that does not p
 
 `Plugin(commands={"order": app})` adds a [Typer](https://typer.tiangolo.com) app as `gemma order`. What it prints is in the log.
 
-`stop(reason)` ends a command that cannot go on. `report(lines, apply=apply)` is for one that changes something only when it is given `--apply`: it prints each line, says when nothing was changed, and turns an error into a message.
+`stop(reason)` ends a command that cannot go on. `report(lines, apply=apply)` is for one that changes something only when it is given `--apply`: it prints each line, says when nothing was changed, and turns an error into a message. A sign-in that fails is a message in any command.
 
 ```python
 from gemma import report, session

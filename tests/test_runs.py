@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 import typer
 
-from gemma import Service, log, report, session
+from gemma import ApiKey, Service, SignInError, log, report, session
 from gemma.cli import main
 from gemma.log import Line
 
@@ -73,6 +73,24 @@ def test_a_change_that_fails_says_why(ran: Callable[..., int]) -> None:
 
     assert log.runs(1)[0].exit_code == 1
     assert log.printed(1) == [Line("stdout", "1 thing"), Line("stderr", "It is locked.")]
+
+
+def test_a_failed_sign_in_is_a_message(
+    install: Callable[..., None], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def refuse() -> str:
+        message = "Sign in first."
+        raise SignInError(message)
+
+    install(Service("things", "http://127.0.0.1:1", ApiKey("API-Key", refuse)))
+    script = tmp_path / "script.py"
+    script.write_text("from gemma import session\nsession('things').get('/a')\n")
+    monkeypatch.setattr("sys.argv", ["gemma", "run", str(script)])
+
+    with pytest.raises(SystemExit, match="Sign in first"):
+        main()
+
+    assert log.printed(1) == [Line("stderr", "Sign in first.")]
 
 
 def test_a_run_has_its_requests(ran: Callable[..., int], capsys: pytest.CaptureFixture[str]) -> None:

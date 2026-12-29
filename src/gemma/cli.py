@@ -265,4 +265,7 @@ def main(name: str = "gemma", default_service: str | None = None) -> None:
     first = sys.argv[1] if len(sys.argv) > 1 else "--help"
     unrecorded = first in UNRECORDED or first.startswith("-")
     with contextlib.nullcontext() if unrecorded else runs.recorded(shlex.join(sys.argv[1:])):
-        command(prog_name=name, obj=default_service)
+        try:
+            command(prog_name=name, obj=default_service)
+        except SignInError as error:
+            sys.exit(str(error))
