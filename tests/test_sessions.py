@@ -6,7 +6,19 @@ from urllib.parse import parse_qs, urlsplit
 import niquests
 import pytest
 
-from gemma import ApiKey, Basic, Bearer, CookieLogin, Service, SignInError, by_offset, from_environment, log, session
+from gemma import (
+    ApiKey,
+    Basic,
+    Bearer,
+    CookieLogin,
+    Service,
+    SignInError,
+    by_offset,
+    by_page,
+    from_environment,
+    log,
+    session,
+)
 from gemma.sessions import OtherHostError, ReadOnlyError, Session
 from tests.conftest import Answer, Received
 
@@ -178,6 +190,53 @@ def test_a_list_is_read_page_by_page_as_it_is_needed(api: Api, install: Callable
     assert len(api.received) == 1
     assert list(rows) == [2, 3, 4]
     assert len(api.received) == 3
+
+
+def test_numbered_pages(api: Api) -> None:
+    def answer(request: Received) -> Answer:
+        asked = parse_qs(urlsplit(request.path).query)
+        assert asked["size"] == ["a&b"]
+        page = int(asked.get("page", ["1"])[0])
+        return Answer(body={"items": [page], "page": page, "pages": 3})
+
+    api.answer = answer
+
+    assert list(session(Service("things", api.url, next_page=by_page(), rows="items")).items("/a", size="a&b")) == [
+        1,
+        2,
+        3,
+    ]
+
+
+def test_an_empty_list_has_no_second_page(api: Api) -> None:
+    api.answer = lambda _: Answer(body={"items": [], "page": 1, "pages": 0})
+
+    assert not list(session(Service("things", api.url, next_page=by_page(), rows="items")).items("/a"))
+    assert len(api.received) == 1
+
+
+def test_a_change_is_to_the_record_just_read(api: Api) -> None:
+    api.answer = lambda request: Answer(headers={"ETag": '"7"'}) if request.method == "GET" else Answer()
+    things = session(Service("things", api.url))
+
+    things.change("/a", {"b": 2})
+    things.remove("/a")
+
+    assert [(request.method, request.headers.get("if-match"), request.body) for request in api.received] == [
+        ("GET", None, ""),
+        ("PATCH", '"7"', '{"b": 2}'),
+        ("GET", None, ""),
+        ("DELETE", '"7"', ""),
+    ]
+
+
+def test_a_record_that_cannot_be_read_is_not_changed(api: Api) -> None:
+    api.answer = lambda _: Answer(404)
+
+    with pytest.raises(niquests.HTTPError):
+        Session(Service("things", api.url)).change("/a", {})
+
+    assert [request.method for request in api.received] == ["GET"]
 
 
 def test_rows_that_are_under_no_one_key(api: Api, install: Callable[..., None]) -> None:
