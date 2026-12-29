@@ -30,6 +30,13 @@ def linked_page(response: niquests.Response) -> str | None:
     return url
 
 
+def _asking(response: niquests.Response, parameter: str, value: int) -> str:
+    """Return the URL of an answer with one query parameter changed."""
+    address = urlsplit(str(response.url))
+    query = [(name, old) for name, old in parse_qsl(address.query, keep_blank_values=True) if name != parameter]
+    return address._replace(query=urlencode([*query, (parameter, value)])).geturl()
+
+
 def by_offset(
     rows: str = "items", total: str = "total", offset: str = "offset"
 ) -> Callable[[niquests.Response], str | None]:
@@ -48,9 +55,25 @@ def by_offset(
         following = page[offset] + len(page[rows])
         if not page[rows] or following >= page[total]:
             return None
-        address = urlsplit(str(response.url))
-        query = [(name, value) for name, value in parse_qsl(address.query, keep_blank_values=True) if name != offset]
-        return address._replace(query=urlencode([*query, (offset, following)])).geturl()
+        return _asking(response, offset, following)
+
+    return next_page
+
+
+def by_page(page: str = "page", pages: str = "pages") -> Callable[[niquests.Response], str | None]:
+    """Page through answers that hold the number of their page, counted from 1, and how many pages there are.
+
+    The arguments are the names of those two. The page's is the query parameter's too.
+    """
+
+    def next_page(response: niquests.Response) -> str | None:
+        try:
+            answer = response.json()
+        except ValueError:
+            return None
+        if not isinstance(answer, dict) or not {page, pages} <= answer.keys() or answer[page] >= answer[pages]:
+            return None
+        return _asking(response, page, answer[page] + 1)
 
     return next_page
 

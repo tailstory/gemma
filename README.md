@@ -31,6 +31,20 @@ for order in things.items("/orders", status="open"):  # every page of a list
     print(order["id"])
 ```
 
+`change` and `remove` PATCH and DELETE a record. They read it first and send its `ETag` back as `If-Match`, so a server that checks it refuses when someone else changed the record in between:
+
+```python
+things.change("/orders/7", {"status": "closed"})
+```
+
+An API that only one script calls needs no plugin. Give `session` the service itself:
+
+```python
+from gemma import Service, session
+
+shop = session(Service("shop", "https://shop.example.com"))
+```
+
 Every request, sign-in and command says how long it took, on stderr. One that is still going says so, so a slow answer never looks like a stall. `timed` does the same for a step of a script's own:
 
 ```python
@@ -98,7 +112,7 @@ things = "things_plugin:plugin"
 
 For any other sign-in, write a class with the three methods of `gemma.Auth`.
 
-A service can also have `headers` to send every time. For an API that does not page with a `Link` header, `next_page` is a function that returns the next page's URL, and `by_offset()` makes one for answers such as `{"items": [...], "total": 90, "offset": 0}`. When a list's rows are under a key, `rows` names it, or is a function that takes them out of an answer. `read_only=True` refuses anything that is not a GET or a HEAD.
+A service can also have `headers` to send every time. For an API that does not page with a `Link` header, `next_page` is a function that returns the next page's URL, and `by_offset()` makes one for answers such as `{"items": [...], "total": 90, "offset": 0}`. `by_page()` makes one for answers that number their pages, such as `{"page": 1, "pages": 9}`. When a list's rows are under a key, `rows` names it, or is a function that takes them out of an answer. `read_only=True` refuses anything that is not a GET or a HEAD.
 
 ### Commands
 

@@ -10,12 +10,11 @@ from niquests.adapters import BaseAdapter
 
 from gemma import log, plugins, services
 from gemma.auth import SignInError
+from gemma.services import Service
 from gemma.timing import timed
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-
-    from gemma.services import Service
 
 TIMEOUT = 60
 ATTEMPTS = 4
@@ -174,9 +173,25 @@ class Session(niquests.Session):
         for response in self.pages(self.get(path, params=as_query(query))):
             yield from self.service.listed(response.json())
 
+    def change(self, path: str, body: object) -> niquests.Response:
+        """PATCH a record as it is now, so a server that checks ``If-Match`` refuses when it changes in between."""
+        return self.patch(path, json=body, headers=self._as_it_is(path))
 
-def session(name: str) -> Session:
-    """Return a signed-in session for a script, by the service's name. A failed request raises."""
-    connected = Session(services.by_name(plugins.services(), name))
+    def remove(self, path: str) -> niquests.Response:
+        """DELETE a record as it is now, so a server that checks ``If-Match`` refuses when it changes in between."""
+        return self.delete(path, headers=self._as_it_is(path))
+
+    def _as_it_is(self, path: str) -> dict[str, str]:
+        """Return the condition that a record is still the one read now, when the server names its version."""
+        version = self.get(path).raise_for_status().headers.get("ETag")
+        return {} if version is None else {"If-Match": str(version)}
+
+
+def session(service: str | Service) -> Session:
+    """Return a signed-in session for a script. A failed request raises.
+
+    The service is an installed plugin's, by its name, or one the script describes itself.
+    """
+    connected = Session(service if isinstance(service, Service) else services.by_name(plugins.services(), service))
     connected.hooks["response"].append(_raise)
     return connected
