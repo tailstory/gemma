@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from threading import RLock
 from typing import TYPE_CHECKING, Any, TextIO, cast
 
-from gemma import log
+from gemma import log, timing
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -34,6 +34,7 @@ class _Kept:
 
     def write(self, text: str) -> int:
         """Write, and keep the lines that are now whole."""
+        timing.clear()
         count = self._inner.write(text)
         with self._recorder.lock:
             *lines, self._unfinished = (self._unfinished + text).split("\n")

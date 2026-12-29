@@ -31,6 +31,15 @@ for order in things.items("/orders", status="open"):  # every page of a list
     print(order["id"])
 ```
 
+Every request, sign-in and command says how long it took, on stderr. One that is still going says so, so a slow answer never looks like a stall. `timed` does the same for a step of a script's own:
+
+```python
+from gemma import timed
+
+with timed("match the items"):
+    match(items)
+```
+
 ## Choose your plugins
 
 Gemma is only the harness, and every plugin is optional. These are in [`plugins/`](plugins), each a package of its own:

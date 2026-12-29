@@ -10,6 +10,7 @@ from niquests.adapters import BaseAdapter
 
 from gemma import log, plugins, services
 from gemma.auth import SignInError
+from gemma.timing import timed
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -88,7 +89,8 @@ class Wire(BaseAdapter):
                 return response
             if not repeatable or attempt == ATTEMPTS or not self._worth_repeating(request, response):
                 return response
-            time.sleep(_wait(response, attempt))
+            with timed(f"wait to try {self.service.name} again"):
+                time.sleep(_wait(response, attempt))
             attempt += 1
 
     @staticmethod
@@ -102,9 +104,11 @@ class Wire(BaseAdapter):
         response: niquests.Response | None = None
         failure: str | None = None
         try:
-            response = self.inner.send(request, *args, **kwargs)
-            if not kwargs.get("stream"):
-                _ = response.content
+            with timed(f"{self.service.name} {request.method} {request.path_url}") as step:
+                response = self.inner.send(request, *args, **kwargs)
+                step.outcome = str(response.status_code)
+                if not kwargs.get("stream"):
+                    _ = response.content
         except Exception as error:
             failure = repr(error)
             raise

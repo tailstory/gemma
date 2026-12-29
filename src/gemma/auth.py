@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
+from gemma.timing import timed
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
@@ -47,7 +49,8 @@ class ApiKey:
     def sign(self, request: niquests.PreparedRequest) -> None:
         """Set the header."""
         if self._value is None:
-            self._value = self.secret()
+            with timed("sign in"):
+                self._value = self.secret()
         _headers(request)[self.header] = self._value
 
     def signed_out(self, response: niquests.Response) -> bool:
@@ -83,7 +86,8 @@ class CookieLogin:
     def sign(self, request: niquests.PreparedRequest) -> None:
         """Add the login's cookies to those the request already has."""
         if self._cookies is None:
-            self._cookies = self.log_in()
+            with timed("sign in"):
+                self._cookies = self.log_in()
         headers = _headers(request)
         present = dict(pair.split("=", 1) for pair in str(headers.get("Cookie", "")).split("; ") if "=" in pair)
         headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in (present | dict(self._cookies)).items())

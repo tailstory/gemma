@@ -13,7 +13,7 @@ import jq  # ty: ignore[import-not-found] - An extension module with no types
 import niquests
 import typer
 
-from gemma import log, plugins, runs, services, sessions
+from gemma import log, plugins, runs, services, sessions, timing
 from gemma.auth import SignInError
 from gemma.output import stop
 
@@ -264,8 +264,15 @@ def main(name: str = "gemma", default_service: str | None = None) -> None:
         sys.exit(str(error))
     first = sys.argv[1] if len(sys.argv) > 1 else "--help"
     unrecorded = first in UNRECORDED or first.startswith("-")
-    with contextlib.nullcontext() if unrecorded else runs.recorded(shlex.join(sys.argv[1:])):
-        try:
-            command(prog_name=name, obj=default_service)
-        except SignInError as error:
-            sys.exit(str(error))
+    if unrecorded:
+        _start(command, name, default_service)
+        return
+    with timing.total(), runs.recorded(shlex.join(sys.argv[1:])):
+        _start(command, name, default_service)
+
+
+def _start(command: typer.Typer, name: str, default_service: str | None) -> None:
+    try:
+        command(prog_name=name, obj=default_service)
+    except SignInError as error:
+        sys.exit(str(error))
