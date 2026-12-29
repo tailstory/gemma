@@ -1,0 +1,88 @@
+[project]
+name = "tailstory-gemma"
+version = "0.1.0"
+description = "API helper CLI"
+authors = [
+    { name = "Bradley Reynolds", email = "bradley.reynolds@tailstory.dev" },
+]
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.14"
+dependencies = [
+    "jq>=1.11.0",
+    "niquests>=3.19.1",
+    "platformdirs>=4.5.0",
+    "typer>=0.21.0",
+]
+
+[project.scripts]
+gemma = "gemma.cli:main"
+
+[project.urls]
+repository = "https://github.com/tailstory/gemma"
+
+[build-system]
+requires = ["flit_core>=4,<5"]
+build-backend = "flit_core.buildapi"
+
+[tool.flit.module]
+name = "gemma"
+
+[dependency-groups]
+dev = [
+    "nox>=2026.7.11",
+    "prek>=0.4.11",
+    "ruff>=0.16.0",
+    "mypy>=2.3.0",
+    "ty>=0.0.101",
+]
+tests = [
+    "coverage>=7.6.1",
+    "pytest>=9.0.0",
+    # Extensions
+    "pytest-randomly>=3.15.0",
+]
+
+[tool.uv]
+exclude-newer = "P7D"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+cache-dir = ".cache/ruff"
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "COM812", # (Trailing comma missing) - The formatter owns trailing commas
+    "CPY001", # (Missing copyright notice at top of file) - The license is in LICENSE
+]
+
+[tool.ruff.lint.extend-per-file-ignores]
+"tests/*" = [
+    "D103", # (Missing docstring in public function) - A test's name says what it checks
+    "PLR2004", # (Magic value used in comparison) - Tests compare against fixture values
+    "S101", # (Use of `assert` detected) - Yes, that's the point
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["gemma"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.mypy]
+cache_dir = ".cache/mypy"
+
+[[tool.mypy.overrides]]
+module = ["jq"] # Ships no types
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["gemma"]
+data_file = ".cache/coverage/.coverage"
+
+[tool.pytest.ini_options]
+addopts = "--strict-markers"
+cache_dir = ".cache/pytest"
