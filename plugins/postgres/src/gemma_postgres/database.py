@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, NamedTuple
 import psycopg
 import wassima
 
-from gemma import log
+from gemma import log, timed
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator
@@ -60,7 +60,7 @@ class Postgres:
         return self._open(UPKEEP if self.owner is None else f"{UPKEEP} -c role={self.owner}")
 
     def _open(self, options: str) -> psycopg.Connection:
-        with _trusted_roots() as roots:
+        with timed(f"{self.database} connect"), _trusted_roots() as roots:
             return psycopg.connect(
                 host=self.host,
                 port=self.port,
@@ -75,8 +75,8 @@ class Postgres:
                 autocommit=True,
             )
 
-    def query(self, connection: psycopg.Connection, statement: str) -> Rows:
-        """Run one statement in a transaction of its own, and log it.
+    def query(self, connection: psycopg.Connection, statement: str, *, what: str | None = None) -> Rows:
+        """Run one statement in a transaction of its own, log it, and time it as ``what`` or its own words.
 
         A prepared statement cannot hold a second one, which could otherwise end the read-only
         transaction and write.
@@ -85,7 +85,7 @@ class Postgres:
         answer: Rows | None = None
         failure: str | None = None
         try:
-            with connection.transaction():
+            with timed(f"{self.database} {what or ' '.join(statement.split())}"), connection.transaction():
                 cursor = connection.execute(statement.encode(), prepare=True)
                 names = [column.name for column in cursor.description or []]
                 answer = Rows(names, cursor.fetchall() if names else [])

@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING
 import psycopg
 from psycopg import sql
 
+from gemma import timed
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -36,7 +38,8 @@ def vacuum(database: Postgres, *, apply: bool) -> Iterator[str]:
             yield f"{position} of {len(tables)}: {schema}.{table}, {size}"
             statement = sql.SQL("VACUUM (ANALYZE) {}").format(sql.Identifier(str(schema), str(table)))
             try:
-                connection.execute(statement)
+                with timed(f"{database.database} vacuum {schema}.{table}"):
+                    connection.execute(statement)
             except psycopg.Error as error:
                 if connection.broken:
                     raise

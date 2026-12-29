@@ -29,4 +29,5 @@ docker run --rm --detach --publish 5432:5432 --env POSTGRES_PASSWORD=gemma postg
 - **Only a request that is safe to repeat is sent again.** A POST or PATCH is repeated only after a 429 or an expired sign-in.
 - **`gemma api` keeps `gh api`'s options and meanings.**
 - **Answers go to stdout and everything else to stderr.**
+- **Whatever can take a while is `timed`**, so it says how long it took and that it is still going.
 - **Tests use the stand-in API in `tests/conftest.py`**, never the network or the Azure CLI.

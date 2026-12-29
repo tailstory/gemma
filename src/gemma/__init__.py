@@ -5,6 +5,7 @@ from gemma.output import report, stop
 from gemma.plugins import Plugin
 from gemma.services import Service, by_offset
 from gemma.sessions import session
+from gemma.timing import timed
 
 __all__ = [
     "ApiKey",
@@ -18,4 +19,5 @@ __all__ = [
     "report",
     "session",
     "stop",
+    "timed",
 ]

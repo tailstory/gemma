@@ -64,7 +64,9 @@ def test_a_dry_run_says_so(ran: Callable[..., int], capsys: pytest.CaptureFixtur
 
     ran("log", "printed")
 
-    assert capsys.readouterr() == shown
+    again = capsys.readouterr()
+    assert again.out == shown.out
+    assert again.err in shown.err
     assert len(log.runs(5)) == 1
 
 
@@ -90,7 +92,9 @@ def test_a_failed_sign_in_is_a_message(
     with pytest.raises(SystemExit, match="Sign in first"):
         main()
 
-    assert log.printed(1) == [Line("stderr", "Sign in first.")]
+    lines = log.printed(1)
+    assert lines is not None
+    assert lines[-1] == Line("stderr", "Sign in first.")
 
 
 def test_a_run_has_its_requests(ran: Callable[..., int], capsys: pytest.CaptureFixture[str]) -> None:

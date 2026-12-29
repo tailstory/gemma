@@ -122,7 +122,7 @@ def report(database: Postgres) -> Iterator[str]:
         for title, statement in SECTIONS.items():
             yield f"== {title} =="
             try:
-                answer = database.query(connection, statement)
+                answer = database.query(connection, statement, what=title)
             except psycopg.Error as error:
                 if connection.broken:
                     raise
