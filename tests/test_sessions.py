@@ -6,8 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 import niquests
 import pytest
 
-from gemma import ApiKey, Bearer, CookieLogin, Service, SignInError, by_offset, log, session
-from gemma.sessions import OtherHostError, Session
+from gemma import ApiKey, Basic, Bearer, CookieLogin, Service, SignInError, by_offset, from_environment, log, session
+from gemma.sessions import OtherHostError, ReadOnlyError, Session
 from tests.conftest import Answer, Received
 
 if TYPE_CHECKING:
@@ -43,6 +43,31 @@ def test_an_api_key_goes_in_its_header(api: Api) -> None:
 
     assert api.received[0].headers["api-key"] == "secret"
     assert api.received[0].headers["accept-version"] == "2"
+
+
+def test_a_name_and_password(api: Api) -> None:
+    Session(Service("things", api.url, Basic(lambda: ("me", "secret")))).get("/a")
+
+    assert api.received[0].headers["authorization"] == "Basic bWU6c2VjcmV0"
+
+
+def test_a_secret_that_is_not_set_is_asked_for(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("THINGS_KEY", raising=False)
+
+    with pytest.raises(SignInError, match="THINGS_KEY"):
+        Session(Service("things", api.url, ApiKey("API-Key", lambda: from_environment("THINGS_KEY")))).get("/a")
+
+    assert not api.received
+
+
+def test_nothing_changes_on_a_service_that_is_only_read(api: Api) -> None:
+    connected = Session(Service("things", api.url, read_only=True))
+
+    assert connected.get("/a").ok
+    with pytest.raises(ReadOnlyError):
+        connected.post("/a", json={})
+
+    assert [request.method for request in api.received] == ["GET"]
 
 
 def cookie_login(api: Api, *sessions: str) -> Service:
@@ -153,6 +178,15 @@ def test_a_list_is_read_page_by_page_as_it_is_needed(api: Api, install: Callable
     assert len(api.received) == 1
     assert list(rows) == [2, 3, 4]
     assert len(api.received) == 3
+
+
+def test_rows_that_are_under_no_one_key(api: Api, install: Callable[..., None]) -> None:
+    api.answer = lambda _: Answer(body={"total": 1, "orders": [7]})
+    install(
+        Service("things", api.url, rows=lambda answer: next(rows for rows in answer.values() if isinstance(rows, list)))
+    )
+
+    assert list(session("things").items("/orders")) == [7]
 
 
 def test_a_bare_list_has_no_key(api: Api, install: Callable[..., None]) -> None:

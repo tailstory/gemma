@@ -1,5 +1,7 @@
 """Ways to sign a request."""
 
+import os
+from base64 import b64encode
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
@@ -16,6 +18,15 @@ UNAUTHORIZED = 401
 
 class SignInError(RuntimeError):
     """Signing in did not work."""
+
+
+def from_environment(name: str) -> str:
+    """Return a secret from an environment variable, or say that it has to be set."""
+    value = os.environ.get(name)
+    if not value:
+        message = f"Set {name} first."
+        raise SignInError(message)
+    return value
 
 
 class Auth(Protocol):
@@ -69,6 +80,15 @@ class Bearer(ApiKey):
 
     def __init__(self, token: Callable[[], str]) -> None:
         super().__init__("Authorization", lambda: f"Bearer {token()}")
+
+
+class Basic(ApiKey):
+    """A name and a password, sent as ``Authorization: Basic``. ``login`` returns the two."""
+
+    __slots__ = ()
+
+    def __init__(self, login: Callable[[], tuple[str, str]]) -> None:
+        super().__init__("Authorization", lambda: f"Basic {b64encode(':'.join(login()).encode()).decode()}")
 
 
 @dataclass(slots=True)
